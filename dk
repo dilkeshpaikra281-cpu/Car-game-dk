@@ -1,0 +1,123 @@
+using UnityEngine;
+
+[RequireComponent(typeof(Rigidbody))]
+public class CarController : MonoBehaviour
+{
+    [Header("Wheel Colliders")]
+    public WheelCollider wheelFL;
+    public WheelCollider wheelFR;
+    public WheelCollider wheelRL;
+    public WheelCollider wheelRR;
+
+    [Header("Wheel Transforms (for visuals)")]
+    public Transform wheelFL_T;
+    public Transform wheelFR_T;
+    public Transform wheelRL_T;
+    public Transform wheelRR_T;
+
+    [Header("Car Settings")]
+    public float maxMotorTorque = 400f;
+    public float maxBrakeTorque = 3000f;
+    public float maxSteerAngle = 30f;
+    public float downforce = 100f;
+
+    private Rigidbody rb;
+
+    float motorInput = 0f;
+    float steerInput = 0f;
+    bool isBraking = false;
+
+    void Start()
+    {
+        rb = GetComponent<Rigidbody>();
+        rb.centerOfMass = new Vector3(0f, -0.7f, 0f);
+    }
+
+    void Update()
+    {
+        HandleInput();
+        UpdateWheelVisuals();
+    }
+
+    void FixedUpdate()
+    {
+        rb.AddForce(-transform.up * downforce * rb.velocity.magnitude);
+    }
+
+    void HandleInput()
+    {
+        motorInput = Input.GetAxis("Vertical");
+        steerInput = Input.GetAxis("Horizontal");
+        isBraking = Input.GetKey(KeyCode.Space);
+    }
+
+    void UpdateWheelVisuals()
+    {
+        UpdateWheelPose(wheelFL, wheelFL_T);
+        UpdateWheelPose(wheelFR, wheelFR_T);
+        UpdateWheelPose(wheelRL, wheelRL_T);
+        UpdateWheelPose(wheelRR, wheelRR_T);
+    }
+
+    void UpdateWheelPose(WheelCollider wc, Transform t)
+    {
+        if (wc == null || t == null) return;
+        Vector3 pos;
+        Quaternion quat;
+        wc.GetWorldPose(out pos, out quat);
+        t.position = pos;
+        t.rotation = quat;
+    }
+
+    void ApplyMotorBrakeSteer()
+    {
+        float motorTorque = maxMotorTorque * motorInput;
+        float steer = maxSteerAngle * steerInput;
+
+        wheelFL.steerAngle = steer;
+        wheelFR.steerAngle = steer;
+
+        wheelRL.motorTorque = motorTorque;
+        wheelRR.motorTorque = motorTorque;
+
+        if (isBraking)
+        {
+            wheelFL.brakeTorque = maxBrakeTorque;
+            wheelFR.brakeTorque = maxBrakeTorque;
+            wheelRL.brakeTorque = maxBrakeTorque;
+            wheelRR.brakeTorque = maxBrakeTorque;
+        }
+        else
+        {
+            wheelFL.brakeTorque = 0f;
+            wheelFR.brakeTorque = 0f;
+            wheelRL.brakeTorque = 0f;
+            wheelRR.brakeTorque = 0f;
+        }
+
+        ApplySimpleTractionControl();
+    }
+
+    void ApplySimpleTractionControl()
+    {
+        WheelHit hit;
+        if (wheelRR.GetGroundHit(out hit))
+        {
+            if (Mathf.Abs(hit.forwardSlip) > 0.5f)
+            {
+                wheelRL.motorTorque *= 0.9f;
+                wheelRR.motorTorque *= 0.9f;
+            }
+        }
+    }
+
+    void LateUpdate()
+    {
+        ApplyMotorBrakeSteer();
+    }
+
+    public float GetSpeedKPH()
+    {
+        return rb.velocity.magnitude * 3.6f;
+    }
+}
